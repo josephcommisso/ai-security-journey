@@ -27,3 +27,8 @@ jobs:
         run: |
           pip install semgrep==1.185.0
           semgrep scan --config p/python --error
+            - name: Run AI attack detector and its tests
+        working-directory: lesson-5-python
+        run: |
+          python3 detector.py
+          python3 test_detector.py
