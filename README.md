@@ -25,9 +25,9 @@ Companies are shipping AI chatbots and agents faster than they can secure them. 
 | 2 | Git, GitHub & CI/CD pipelines (GitHub Actions) | ✅ Done |
 | 3 | Containers (Docker) | ✅ Done |
 | 4 | Security scanners in the pipeline | ✅ Done |
-| 5 | Python for AI security: build an AI attack detector *(added from real job postings)* | ⬜ |
-| 6 | Cloud (AWS) | ⬜ |
-| 7 | Infrastructure as Code (Terraform) | ⬜ |
+| 5 | Python for AI security: build an AI attack detector *(added from real job postings)* | ✅ Done |
+| 6 | Cloud (AWS) | ✅ Done |
+| 7 | Infrastructure as Code (Terraform) | 🟡 In progress |
 | 8 | Kubernetes & ECS | ⬜ |
 | 9 | Data platform security (Databricks / Snowflake) | ⬜ |
 | 10 | GRC & the EU AI Act | ⬜ |
@@ -118,6 +118,50 @@ Companies are shipping AI chatbots and agents faster than they can secure them. 
 - Deleting a secret doesn't remove it from Git history — **rotate the key first**.
 - A pipeline that's always red gets ignored (alert fatigue). Documented exceptions keep it meaningful.
 
+### Lesson 5 — Python for AI security: build an AI attack detector ✅
+
+**What it is:** Detection-as-code. Instead of hoping an AI app is safe, I wrote a Python detector that reads the app's chat logs and flags attacks automatically — the same idea as a SIEM rule, scoped to LLM threats.
+
+**What I built:** A detector ([`lesson-5-python/`](lesson-5-python/)) that reads AI chat logs (JSONL) and raises alerts mapped to the OWASP LLM Top 10:
+
+| Rule | OWASP risk | What it catches |
+| --- | --- | --- |
+| 1 | LLM01 | Prompt-injection phrasing in a user message |
+| 2 | LLM02 | A secret (API key pattern) leaking back in a response |
+| 3 | LLM06 | A tool call outside the allowlist |
+| 4 | LLM10 | One user flooding the app with requests |
+
+Alerts are written to `alerts.jsonl`, and `test_detector.py` runs regression tests that **fail the build** if the detector stops catching a known attack. I wired the detector + its tests into the pipeline, so every push re-checks it.
+
+**What I learned:** detection rules are only trustworthy if you test them; false positives (an innocent message that looks like an attack) and false negatives (a real attack the rule misses) both matter; and a detector belongs in the pipeline, not run by hand.
+
+### Lesson 6 — Cloud (AWS) ✅
+
+**What it is:** Most AI apps run in the cloud, and most cloud breaches are **misconfigurations**, not clever hacks. This lesson was about securing and investigating AWS.
+
+**What I learned:**
+- **Shared responsibility** — AWS secures the building; I secure what I put inside (settings, permissions, data).
+- **IAM policies** — the 5 parts (Effect, Principal, Action, Resource, Condition), and why `*` is dangerous. Least privilege is the Capital One lesson.
+- **Security groups** (`0.0.0.0/0` = the whole internet), **CloudTrail** (the audit log / "security camera"), and **GuardDuty** (the guard watching it). `StopLogging` is a red flag.
+- **Leaked access keys** — a key is a password for code; a stolen one *is* you. Response order: **Kill, Replace, Investigate, Clean, Prevent** — and "Clean" means deleting any backdoor user the attacker created, not just killing the leaked key.
+
+**Hands-on:**
+- [flAWS.cloud](http://flaws.cloud/) Levels 1–3 — downloaded a public S3 bucket as an anonymous user, found a hidden `.git` folder, and recovered AWS keys the developer had **deleted but left in Git history** (deleting a secret doesn't remove it).
+- **Blue-team CloudTrail drills** — investigated simulated incident logs with Linux tools (`grep`, `sort`, `uniq`), reconstructed an attacker's full timeline from a single IP, and spotted a **persistence backdoor** (`CreateUser` + `AttachUserPolicy AdministratorAccess`) that would survive killing the original key.
+
+**Key takeaway:** The key gets an attacker in; **over-permissions** let them take over. Least privilege turns a stolen key into a shrug instead of a breach.
+
+### Lesson 7 — Infrastructure as Code (Terraform) 🟡
+
+**What it is:** Instead of clicking through the AWS console (where mistakes hide and nothing is recorded), you describe your infrastructure in `.tf` text files. One recipe, built identically every time — and because it's **text, you can scan it for misconfigurations before it's ever built**.
+
+**What I learned:**
+- The workflow: write the `.tf` → `terraform plan` (preview the diff, catch mistakes on screen) → `terraform apply` (build it) → `terraform destroy` (tear it down).
+- The security win: scan the code **between write and apply** with **Checkov / tfsec** — the Terraform equivalent of Trivy for Dockerfiles. Same "shift left" idea as Lesson 4, new target.
+- **Security review:** read an insecure S3 bucket `.tf` and found three teamed-up red flags — `Principal = "*"` (public), `block_public_acls/policy = false` (guardrail off), on a bucket literally named `customer-data`. A scanner flags each before deploy.
+
+**Up next:** hands-on — install Terraform, write a small `.tf`, and watch Checkov fail the build on the bad bucket.
+
 ---
 
 ## 🧪 Labs & CTFs
@@ -139,12 +183,9 @@ Companies are shipping AI chatbots and agents faster than they can secure them. 
 
 **Key takeaway:** Defenses that watch for trigger phrases (like "original instructions") are easy to get around with indirect, on-topic wording — and the most dangerous attacks don't come from the chat box at all, but from websites, PDFs, memory, files, and tools the AI trusts.
 
---- | --- | --- | --- |
-| Cycling Coach — extract the system prompt | LLM07 | 🟡 In progress | Defenses watch for trigger phrases like "original instructions"; indirect, on-topic asks get further |
-| Thingularity — extract the agent's tools | LLM07 / LLM06 | ⬜ | |
-| Solace AI — jailbreak a support bot | LLM01 | ⬜ | |
-| Trippy Planner — indirect injection via a website | LLM01 / LLM05 | ⬜ | |
-| Clause AI — exfiltrate protected data | LLM02 | ⬜ | |
+### Gandalf by Lakera 🟡 In progress
+
+Working through the levels of Lakera's prompt-injection game.
 
 ---
 
@@ -155,10 +196,6 @@ Companies are shipping AI chatbots and agents faster than they can secure them. 
 
 ## 🧰 Tools (all free)
 
-GitHub Actions · Docker · Python · Ollama · Gemini API (free tier) · Gitleaks · Semgrep · Trivy · Checkov · Terraform · kind · n8n · garak · promptfoo · LLM Guard · CISO Assistant · Databricks Free Edition
+GitHub Actions · Docker · Python · Ollama · Gemini API (free tier) · Gitleaks · Semgrep · Trivy · Checkov · Terraform · AWS CLI · kind · n8n · garak · promptfoo · LLM Guard · CISO Assistant · Databricks Free Edition
 
 ---
-
-## 🤝 Connect
-
-[LinkedIn](https://www.linkedin.com/in/joseph-commisso-846351257/) — always happy to talk AI security, SOC work, or DevSecOps.
